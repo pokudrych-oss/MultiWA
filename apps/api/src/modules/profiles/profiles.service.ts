@@ -83,6 +83,7 @@ export class ProfilesService {
       data: {
         workspaceId: dto.workspaceId,
         displayName: dto.name,
+        engine: dto.engine || 'whatsapp-web-js',
         webhookUrl: dto.webhookUrl,
         webhookSecret: dto.webhookSecret,
       },
@@ -96,6 +97,7 @@ export class ProfilesService {
       where: { id },
       data: {
         displayName: dto.name,
+        engine: dto.engine,
         webhookUrl: dto.webhookUrl,
         webhookSecret: dto.webhookSecret,
       },

@@ -14,6 +14,7 @@ interface ProfileCardProps {
   id: string;
   name: string;
   phone?: string;
+  engine?: string;
   avatar?: string;
   status: StatusType;
   messageCount?: number;
@@ -29,6 +30,7 @@ export function ProfileCard({
   id,
   name,
   phone,
+  engine,
   avatar,
   status,
   messageCount = 0,
@@ -77,11 +79,23 @@ export function ProfileCard({
         </Avatar>
         
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
-            {name}
-          </h3>
+          <div className="flex items-center gap-2 mb-0.5">
+            <h3 className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
+              {name}
+            </h3>
+            {engine && (
+              <Badge variant="outline" className={cn(
+                "text-[10px] px-1.5 py-0 h-4 leading-none uppercase tracking-wider",
+                engine === 'baileys' 
+                  ? "border-yellow-500/50 text-yellow-600 bg-yellow-50 dark:bg-yellow-900/20" 
+                  : "border-blue-500/50 text-blue-600 bg-blue-50 dark:bg-blue-900/20"
+              )}>
+                {engine.replace('whatsapp-', '').replace('-js', '')}
+              </Badge>
+            )}
+          </div>
           {phone && (
-            <p className="text-sm text-muted-foreground mt-0.5">
+            <p className="text-sm text-muted-foreground">
               {phone}
             </p>
           )}

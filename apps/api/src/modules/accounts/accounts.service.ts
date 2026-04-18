@@ -128,7 +128,8 @@ export class AccountsService {
         displayName: dto.name || dto.displayName,
         phoneNumber: dto.phoneNumber || dto.phone,
         status: 'DISCONNECTED',
-        settings: {},
+        engine: dto.engine || dto.settings?.engine || 'whatsapp-web-js',
+        settings: dto.settings || {},
       },
     });
   }

@@ -45,6 +45,16 @@ export class AuthService {
       },
     });
 
+    // Create default account
+    await prisma.account.create({
+      data: {
+        workspaceId: workspace.id,
+        name: 'Main Account',
+        description: 'Default account created during registration',
+        settings: {},
+      },
+    });
+
     // Create user
     const passwordHash = await this.hashPassword(dto.password);
     const user = await prisma.user.create({

@@ -6,8 +6,8 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
 import { EventsGateway } from '../events/events.gateway';
 import { prisma } from '@multiwa/database';
-import { WhatsAppWebJsAdapter } from '@multiwa/engines';
-import type { IWhatsAppEngine, EngineConfig } from '@multiwa/engines';
+import { WhatsAppWebJsAdapter, EngineFactory } from '@multiwa/engines';
+import type { IWhatsAppEngine, EngineConfig, EngineType } from '@multiwa/engines';
 import * as path from 'path';
 import * as QRCode from 'qrcode';
 import { RuleEngineService, IncomingMessage } from '../automation/rule-engine.service';
@@ -707,8 +707,9 @@ export class EngineManagerService implements OnModuleDestroy, OnModuleInit {
       },
     };
 
-    // Create and initialize engine (using whatsapp-web.js for better group support)
-    const engine = new WhatsAppWebJsAdapter();
+    // Create and initialize engine using factory
+    const engineType = (profile as any).engine || 'whatsapp-web-js';
+    const engine = EngineFactory.create(engineType as EngineType);
     
     try {
       await engine.initialize(engineConfig);

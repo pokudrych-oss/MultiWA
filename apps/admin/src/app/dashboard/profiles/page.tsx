@@ -156,6 +156,7 @@ export default function ProfilesPage() {
               id={profile.id}
               name={profile.displayName || profile.name || 'Unnamed Profile'}
               phone={profile.sessionData?.jid?.split('@')[0] || profile.phone}
+              engine={profile.engine}
               avatar={profile.sessionData?.avatar}
               status={
                 profile.status === 'connected' ? 'online' : 

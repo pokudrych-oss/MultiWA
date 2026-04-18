@@ -134,7 +134,7 @@ services:
     ports:
       - "3001:3001"
     volumes:
-      - ./:/app
+      - ./:/app:z
       - /app/node_modules
     networks:
       - multiwa-network

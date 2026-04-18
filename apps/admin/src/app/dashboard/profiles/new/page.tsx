@@ -109,32 +109,31 @@ export default function NewProfilePage() {
   };
 
   const connectWebSocket = (profileId: string) => {
-    // WebSocket must connect directly to API server
-    // Next.js rewrites only work for HTTP, not WebSocket
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333';
-    let wsUrl = apiUrl.replace(/^http/, 'ws');
+    // Determine WebSocket URL based on current environment
+    let wsUrl = '';
     
     if (typeof window !== 'undefined') {
-      const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      if (isLocalDev) {
-        // Development: connect directly to API server
-        wsUrl = apiUrl.replace(/^http/, 'ws');
-      } else {
-        // Production: connect via same host (Nginx will proxy to backend)
-        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        wsUrl = `${wsProtocol}//${window.location.host}`;
-      }
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const host = window.location.host;
+      // In production, we connect to the same host that serves the admin UI
+      // Nginx handles the proxying to the backend
+      wsUrl = `${protocol}//${host}`;
+    } else {
+      // Fallback for SSR
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333';
+      wsUrl = apiUrl.replace(/^http/, 'ws');
     }
     
     console.log('Connecting WebSocket to:', wsUrl);
     setStatus('Connecting to server...');
     
     // Create socket connection to /ws namespace (must match backend EventsGateway namespace)
-    // Backend uses: @WebSocketGateway({ namespace: '/ws', ... })
     const socket = io(`${wsUrl}/ws`, {
+      path: '/socket.io', // Standard Socket.io path, Nginx is now configured to proxy this
       transports: ['websocket', 'polling'],
       timeout: 15000,
-      forceNew: true,
+      reconnection: true,
+      reconnectionAttempts: 5,
     });
     
     socketRef.current = socket;

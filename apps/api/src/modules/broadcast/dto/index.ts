@@ -47,6 +47,16 @@ export class BroadcastSettings {
   @IsOptional()
   @IsNumber()
   retryAttempts?: number;
+
+  @ApiPropertyOptional({ example: '09:00', description: 'Daily window start (HH:mm)' })
+  @IsOptional()
+  @IsString()
+  startTime?: string;
+
+  @ApiPropertyOptional({ example: '23:59', description: 'Daily window end (HH:mm)' })
+  @IsOptional()
+  @IsString()
+  endTime?: string;
 }
 
 export class CreateBroadcastDto {

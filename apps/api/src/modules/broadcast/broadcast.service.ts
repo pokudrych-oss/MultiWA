@@ -218,6 +218,26 @@ export class BroadcastService {
     let failedCount = 0;
 
     for (let i = 0; i < phones.length; i++) {
+      // Check time window if configured
+      if (settings?.startTime || settings?.endTime) {
+        let inWindow = this.isInTimeWindow(settings.startTime, settings.endTime);
+        if (!inWindow) {
+          this.logger.log(`Broadcast ${broadcastId}: Outside time window (${settings.startTime}-${settings.endTime}). Waiting...`);
+          
+          while (!inWindow) {
+            // Check every 1 minute
+            await this.delay(60000);
+            
+            // Check if still running
+            const current = await prisma.broadcast.findUnique({ where: { id: broadcastId } });
+            if (!current || current.status !== 'running') return;
+            
+            inWindow = this.isInTimeWindow(settings.startTime, settings.endTime);
+          }
+          this.logger.log(`Broadcast ${broadcastId}: Back in time window. Resuming...`);
+        }
+      }
+
       // Check if broadcast was paused or cancelled
       const current = await prisma.broadcast.findUnique({ where: { id: broadcastId } });
       if (!current || current.status !== 'running') {
@@ -355,6 +375,35 @@ export class BroadcastService {
 
   private delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  private isInTimeWindow(start?: string, end?: string): boolean {
+    if (!start && !end) return true;
+    
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+    const currentTime = currentHour * 60 + currentMinute;
+    
+    let startMin = 0;
+    if (start) {
+      const [h, m] = start.split(':').map(Number);
+      startMin = h * 60 + m;
+    }
+    
+    let endMin = 23 * 60 + 59;
+    if (end) {
+      const [h, m] = end.split(':').map(Number);
+      endMin = h * 60 + m;
+    }
+    
+    if (startMin <= endMin) {
+      // Normal window (e.g. 09:00 - 18:00)
+      return currentTime >= startMin && currentTime <= endMin;
+    } else {
+      // Overnight window (e.g. 22:00 - 06:00)
+      return currentTime >= startMin || currentTime <= endMin;
+    }
   }
 
   // Pause broadcast

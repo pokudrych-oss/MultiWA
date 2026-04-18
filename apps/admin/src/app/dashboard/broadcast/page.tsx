@@ -78,6 +78,10 @@ export default function BroadcastPage() {
     profileId: '',
     message: '',
     recipients: '',
+    delayMin: '3',
+    delayMax: '10',
+    startTime: '09:00',
+    endTime: '23:59',
   });
 
   // Media support
@@ -352,150 +356,65 @@ export default function BroadcastPage() {
         messageData.filename = filename;
       }
 
-      // Create broadcast record in DB with complete message data
-      let broadcastId: string | null = null;
-      try {
-        const createRes = await fetch('/api/v1/broadcast', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+      // Create broadcast record via API
+      setUploadProgress('Creating campaign...');
+      const createRes = await fetch('/api/v1/broadcast', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: newBroadcast.profileId,
+          name: newBroadcast.name,
+          message: messageData,
+          recipients: {
+            type: 'contacts',
+            value: recipients,
           },
-          body: JSON.stringify({
-            profileId: newBroadcast.profileId,
-            name: newBroadcast.name,
-            message: messageData,
-            recipients: {
-              type: 'contacts',
-              value: recipients,
-            },
-          }),
-        });
-        if (createRes.ok) {
-          const created = await createRes.json();
-          broadcastId = created.id;
-        }
-      } catch {
-        // Broadcast record creation failed, continue sending anyway
-      }
-
-      // Set broadcast to 'running' status before sending loop
-      if (broadcastId) {
-        try {
-          await fetch(`/api/v1/broadcast/${broadcastId}`, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              status: 'running',
-              stats: {
-                total: recipients.length,
-                pending: recipients.length,
-                sent: 0, delivered: 0, read: 0, failed: 0,
-              },
-            }),
-          });
-        } catch { /* ignore */ }
-      }
-
-      let successCount = 0;
-      let failCount = 0;
-
-      for (let i = 0; i < recipients.length; i++) {
-        const recipient = recipients[i];
-        setUploadProgress(`Sending ${i + 1}/${recipients.length}...`);
-        try {
-          let endpoint = '/api/v1/messages/text';
-          let payload: any = {
-            profileId: newBroadcast.profileId,
-            to: recipient,
-          };
-
-          switch (messageType) {
-            case 'text':
-              payload.text = newBroadcast.message;
-              break;
-            case 'image':
-              endpoint = '/api/v1/messages/image';
-              payload.url = mediaUrl;
-              payload.caption = newBroadcast.message || undefined;
-              payload.mimetype = mimeType;
-              break;
-            case 'video':
-              endpoint = '/api/v1/messages/video';
-              payload.url = mediaUrl;
-              payload.caption = newBroadcast.message || undefined;
-              payload.mimetype = mimeType;
-              break;
-            case 'audio':
-              endpoint = '/api/v1/messages/audio';
-              payload.url = mediaUrl;
-              payload.mimetype = mimeType;
-              break;
-            case 'document':
-              endpoint = '/api/v1/messages/document';
-              payload.url = mediaUrl;
-              payload.filename = filename;
-              payload.caption = newBroadcast.message || undefined;
-              payload.mimetype = mimeType;
-              break;
+          settings: {
+            delayMin: parseInt(newBroadcast.delayMin) * 1000,
+            delayMax: parseInt(newBroadcast.delayMax) * 1000,
+            startTime: newBroadcast.startTime,
+            endTime: newBroadcast.endTime,
           }
+        }),
+      });
 
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          });
-          if (res.ok) {
-            const resData = await res.json();
-            if (resData.success === false || resData.status === 'failed' || resData.status === 'pending') {
-              failCount++;
-              console.warn(`Broadcast send failed for ${recipient}:`, resData.error || resData.warning || resData.status);
-            } else {
-              successCount++;
-            }
-          } else {
-            failCount++;
-          }
-        } catch {
-          failCount++;
-        }
-        // Small delay between messages to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 1500));
+      if (!createRes.ok) {
+        const errorData = await createRes.json();
+        throw new Error(errorData.message || 'Failed to create broadcast');
       }
 
-      // Update broadcast record with final stats in DB
-      if (broadcastId) {
-        try {
-          await fetch(`/api/v1/broadcast/${broadcastId}`, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              status: failCount === recipients.length ? 'failed' : 'completed',
-              stats: {
-                total: recipients.length,
-                pending: 0,
-                sent: successCount,
-                delivered: successCount,
-                read: 0,
-                failed: failCount,
-              },
-            }),
-          });
-        } catch { /* ignore */ }
+      const created = await createRes.json();
+      
+      // Start broadcast using the API's backend engine (asynchronous)
+      setUploadProgress('Starting engine...');
+      const startRes = await fetch(`/api/v1/broadcast/${created.id}/start`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!startRes.ok) {
+        const errorData = await startRes.json();
+        throw new Error(errorData.message || 'Failed to start broadcast engine');
       }
 
       setUploadProgress(null);
-      toast({ title: `Broadcast sent: ${successCount} succeeded, ${failCount} failed` });
-      setNewBroadcast({ name: '', profileId: profiles[0]?.id || '', message: '', recipients: '' });
+      toast({ title: `🚀 Broadcast started!`, description: `The server is now sending messages to ${recipients.length} recipients.` });
+      
+      setNewBroadcast({ 
+        name: '', 
+        profileId: profiles[0]?.id || '', 
+        message: '', 
+        recipients: '',
+        delayMin: '3',
+        delayMax: '10',
+        startTime: '09:00',
+        endTime: '23:59',
+      });
       setSelectedContacts(new Set());
       setSelectedGroups(new Set());
       setMessageType('text');
@@ -503,8 +422,8 @@ export default function BroadcastPage() {
       setIsDialogOpen(false);
       // Refresh broadcast list
       fetchData();
-    } catch (error) {
-      toast({ title: 'Failed to send broadcast', variant: 'destructive' });
+    } catch (error: any) {
+      toast({ title: error.message || 'Failed to send broadcast', variant: 'destructive' });
     } finally {
       setSending(false);
       setUploadProgress(null);
@@ -869,6 +788,58 @@ export default function BroadcastPage() {
                     </span>
                   </div>
                 )}
+              </div>
+
+              {/* Delivery Settings */}
+              <div className="space-y-3 p-4 bg-secondary/30 rounded-2xl border border-border">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  ⚙️ Delivery Settings
+                </h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="delayMin" className="text-xs">Min Delay (sec)</Label>
+                    <Input
+                      id="delayMin"
+                      type="number"
+                      value={newBroadcast.delayMin}
+                      onChange={e => setNewBroadcast(prev => ({ ...prev, delayMin: e.target.value }))}
+                      min="1"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="delayMax" className="text-xs">Max Delay (sec)</Label>
+                    <Input
+                      id="delayMax"
+                      type="number"
+                      value={newBroadcast.delayMax}
+                      onChange={e => setNewBroadcast(prev => ({ ...prev, delayMax: e.target.value }))}
+                      min="1"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="startTime" className="text-xs">Daily Start Time</Label>
+                    <Input
+                      id="startTime"
+                      type="time"
+                      value={newBroadcast.startTime}
+                      onChange={e => setNewBroadcast(prev => ({ ...prev, startTime: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="endTime" className="text-xs">Daily End Time</Label>
+                    <Input
+                      id="endTime"
+                      type="time"
+                      value={newBroadcast.endTime}
+                      onChange={e => setNewBroadcast(prev => ({ ...prev, endTime: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <p className="text-[10px] text-muted-foreground leading-tight">
+                  Randomized delay and time windows help prevent WhatsApp account bans by making the activity look more human.
+                </p>
               </div>
             </div>
             <DialogFooter>

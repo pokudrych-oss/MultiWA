@@ -1,11 +1,12 @@
 // MultiWA Gateway - Upload Controller
 // apps/api/src/modules/uploads/uploads.controller.ts
 
-import { Controller, Post, Get, Param, Res, UseGuards, Req, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Get, Param, Res, UseGuards, Req, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiConsumes, ApiBearerAuth, ApiSecurity, ApiBody } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { existsSync, createReadStream } from 'fs';
-import { resolve, join } from 'path';
+import { resolve, join, extname } from 'path';
 import { UploadsService } from './uploads.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -35,14 +36,57 @@ const ALLOWED_MIMES: Record<string, string[]> = {
 
 @ApiTags('Uploads')
 @Controller('uploads')
-@UseGuards(JwtOrApiKeyGuard)
-@ApiBearerAuth()
-@ApiSecurity('api-key')
 export class UploadsController {
-  constructor(private readonly uploadsService: UploadsService) {}
+  constructor(
+    private readonly uploadsService: UploadsService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  @Get('media/:folder/:file')
+  @ApiOperation({ summary: 'Serve uploaded media file' })
+  async serveMedia(
+    @Param('folder') folder: string,
+    @Param('file') file: string,
+    @Res() res: FastifyReply,
+  ) {
+    const storagePath = this.configService.get('STORAGE_PATH', './media');
+    const filePath = resolve(join(storagePath, folder, file));
+
+    // Security check: ensure the resolved path is within the storage directory
+    if (!filePath.startsWith(resolve(storagePath))) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    if (!existsSync(filePath)) {
+      throw new NotFoundException('File not found');
+    }
+
+    const ext = extname(file).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp',
+      '.mp4': 'video/mp4',
+      '.webm': 'video/webm',
+      '.ogg': 'audio/ogg',
+      '.mp3': 'audio/mpeg',
+      '.pdf': 'application/pdf',
+    };
+
+    const contentType = mimeMap[ext] || 'application/octet-stream';
+    res.type(contentType);
+    
+    const stream = createReadStream(filePath);
+    return res.send(stream);
+  }
 
   @Post('media')
-  @ApiOperation({ summary: 'Upload media file to S3/MinIO' })
+  @UseGuards(JwtOrApiKeyGuard)
+  @ApiBearerAuth()
+  @ApiSecurity('api-key')
+  @ApiOperation({ summary: 'Upload media file to storage' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {

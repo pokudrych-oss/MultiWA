@@ -130,6 +130,7 @@ model Profile {
   pushName        String?
   profilePicUrl   String?
   status          String   @default("DISCONNECTED")
+  engine          String   @default("whatsapp-web-js")
   sessionData     String?
   webhookUrl      String?
   webhookSecret   String?

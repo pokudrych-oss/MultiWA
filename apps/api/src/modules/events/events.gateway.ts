@@ -16,11 +16,7 @@ import { Logger } from '@nestjs/common';
 @WebSocketGateway({
   namespace: '/ws',
   cors: {
-    origin: [
-      'http://localhost:3001',
-      'http://localhost:3001',
-      'http://localhost:3000',
-    ],
+    origin: '*',
     credentials: true,
   },
   transports: ['websocket', 'polling'],
